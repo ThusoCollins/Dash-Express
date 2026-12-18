@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#2447F5">
+<title>Dash Express</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+:root{--cobalt:#2447F5;--amber:#FFB703;--ink:#0E1630;--mist:#F4F6FB;--line:#DDE3F0;--muted:#5B6784;--green:#0A7A52}
+*{box-sizing:border-box}
+body{margin:0;background:var(--mist);color:var(--ink);font-family:Inter,system-ui,sans-serif;font-size:15px}
+h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;margin:0}
+button{font:inherit;cursor:pointer}
+a{color:inherit;text-decoration:none}
+.app{max-width:480px;margin:0 auto;min-height:100vh;background:var(--mist)}
+header{background:var(--cobalt);color:#fff;padding:24px 20px;border-radius:0 0 28px 28px;display:grid;gap:12px}
+header .small{font-size:12px;color:#E6EBFF}
+header h1{font-size:28px;line-height:1.15;letter-spacing:-.02em}
+.bar{display:flex;align-items:center;gap:8px;padding:12px 12px 12px 8px;background:#fff;border-bottom:1px solid var(--line)}
+.back{width:44px;height:44px;border:0;background:none;font-size:24px;color:var(--ink)}
+main{padding:16px 20px 40px;display:grid;gap:12px}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chip{height:40px;padding:0 18px;border-radius:20px;border:1px solid var(--line);background:#fff;font-weight:600;color:var(--ink)}
+.chip[aria-pressed="true"]{background:var(--ink);color:#fff;border-color:var(--ink)}
+.card{display:flex;align-items:center;gap:14px;background:#fff;border-radius:18px;padding:12px;min-height:80px}
+.disc{width:56px;height:56px;border-radius:50%;background:#FFD66B;display:flex;align-items:center;justify-content:center;font-family:"Space Grotesk",sans-serif;font-weight:700;font-size:18px;flex:none}
+.grow{flex:1;min-width:0}
+.name{font-weight:600;font-size:16px}
+.muted{color:var(--muted);font-size:13px}
+.right{text-align:right;font-weight:600}
+.closed{opacity:.6}
+.tag{display:inline-block;font-size:12px;font-weight:600;border-radius:10px;padding:3px 10px;background:#DDF4EA;color:var(--green)}
+.tag.off{background:#E4E9F5;color:#3D4966}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:72px;border-bottom:1px solid var(--line)}
+.note{background:#E8EDFF;border-radius:14px;padding:12px 14px;font-size:13px;color:#3D4966}
+.msg{text-align:center;color:var(--muted);padding:32px 12px}
+.err{background:#FFE9E9;color:#8A1C1C;border-radius:14px;padding:14px;font-size:14px}
+</style>
+</head>
+<body>
+<div class="app" id="app"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script>
+// Your Supabase project. The publishable key is meant to be public: row level security protects the data.
+const SUPABASE_URL = "https://txphhbdwymxnkkxabtuw.supabase.co";
+const SUPABASE_KEY = "sb_publishable_Fi0MqzdFrlfDpKOdjJMHFQ_ZpRj9x_E";
+const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+const DELIVERY_FEE = 25;
+const app = document.getElementById("app");
+const state = { mall: "Mayfield Mall", shops: [], filter: "all" };
+
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const rand = n => "R" + (Number.isInteger(+n) ? +n : (+n).toFixed(2));
+const initials = n => n.split(" ").slice(0, 2).map(w => w[0]).join("").toUpperCase();
+const kindLabel = k => (k === "groceries" ? "Groceries" : "Takeaways");
+
+function showError(e) {
+  app.innerHTML = `<main><div class="err">Could not load data. Check your internet and try again.<br><small>${esc(e.message || e)}</small></div></main>`;
+}
+
+async function loadHome() {
+  app.innerHTML = `<div class="msg">Loading shops…</div>`;
+  const [mall, shops] = await Promise.all([
+    db.from("malls").select("name").limit(1).maybeSingle(),
+    db.from("shops").select("id,name,kind,is_open").order("name")
+  ]);
+  if (shops.error) return showError(shops.error);
+  if (mall.data) state.mall = mall.data.name;
+  state.shops = shops.data;
+  renderHome();
+}
+
+function renderHome() {
+  const list = state.shops.filter(s => state.filter === "all" || s.kind === state.filter);
+  const chip = (v, l) => `<button class="chip" data-f="${v}" aria-pressed="${state.filter === v}">${l}</button>`;
+  app.innerHTML = `
+    <header>
+      <div><div class="small">Delivering from</div><strong>${esc(state.mall)}</strong></div>
+      <h1>What are we getting today?</h1>
+    </header>
+    <main>
+      <div class="chips">${chip("all", "All")}${chip("groceries", "Groceries")}${chip("takeaways", "Takeaways")}</div>
+      <h2 style="font-size:18px">Shops at ${esc(state.mall)}</h2>
+      ${list.length ? list.map(s => `
+        <a class="card ${s.is_open ? "" : "closed"}" href="#/shop/${s.id}">
+          <div class="disc">${esc(initials(s.name))}</div>
+          <div class="grow"><div class="name">${esc(s.name)}</div><div class="muted">${kindLabel(s.kind)}</div>
+            <span class="tag ${s.is_open ? "" : "off"}">${s.is_open ? "Open now" : "Closed"}</span></div>
+          <div class="right">${rand(DELIVERY_FEE)}<div class="muted">delivery</div></div>
+        </a>`).join("") : `<div class="msg">No shops here yet.</div>`}
+    </main>`;
+  app.querySelectorAll("[data-f]").forEach(b => b.onclick = () => { state.filter = b.dataset.f; renderHome(); });
+}
+
+async function loadShop(id) {
+  app.innerHTML = `<div class="msg">Loading menu…</div>`;
+  const [shop, products] = await Promise.all([
+    db.from("shops").select("id,name,kind,is_open").eq("id", id).maybeSingle(),
+    db.from("products").select("id,name,price,is_available").eq("shop_id", id).order("name")
+  ]);
+  if (shop.error || products.error) return showError(shop.error || products.error);
+  if (!shop.data) return (location.hash = "#/");
+  const s = shop.data;
+  app.innerHTML = `
+    <div class="bar"><button class="back" aria-label="Back to shops" id="back">‹</button><h2 style="font-size:18px">${esc(s.name)}</h2></div>
+    <main>
+      <div class="card"><div class="disc">${esc(initials(s.name))}</div>
+        <div class="grow"><div class="name">${esc(s.name)}</div><div class="muted">${kindLabel(s.kind)} · ${rand(DELIVERY_FEE)} delivery</div>
+        <span class="tag ${s.is_open ? "" : "off"}">${s.is_open ? "Open now" : "Closed"}</span></div></div>
+      <h2 style="font-size:16px;padding-top:8px">Menu</h2>
+      <div>${products.data.length ? products.data.map(p => `
+        <div class="row ${p.is_available ? "" : "closed"}"><div><div class="name">${esc(p.name)}</div>
+        <div class="muted">${p.is_available ? "" : "Sold out"}</div></div><div class="right">${rand(p.price)}</div></div>`).join("") : `<div class="msg">No items yet.</div>`}</div>
+      <div class="note">Ordering opens in the next update.</div>
+    </main>`;
+  document.getElementById("back").onclick = () => (location.hash = "#/");
+}
+
+function route() {
+  const m = location.hash.match(/^#\/shop\/(.+)$/);
+  m ? loadShop(m[1]) : loadHome();
+  window.scrollTo(0, 0);
+}
+window.addEventListener("hashchange", route);
+route();
+</script>
+</body>
+</html>
